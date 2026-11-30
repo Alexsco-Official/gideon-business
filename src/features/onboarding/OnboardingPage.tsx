@@ -9,19 +9,11 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { errorMessage, getCurrentContext } from '../../lib/api';
 import { useAuth } from '../auth/AuthContext';
+import { BrandMark } from '../../components/BrandMark';
 
 type BusinessModel = 'services' | 'products' | 'projects' | 'mixed' | '';
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6;
-
-const steps = [
-  'Welcome',
-  'Business',
-  'Customers',
-  'Focus',
-  'Records',
-  'Review',
-];
 
 const businessModels: {
   value: BusinessModel;
@@ -134,7 +126,7 @@ export function OnboardingPage() {
   const nav = useNavigate();
 
   const [step, setStep] = useState<Step>(1);
-  const [direction, setDirection] = useState<'forward' | 'back'>('forward');
+  const [, setDirection] = useState<'forward' | 'back'>('forward');
 
   const [name, setName] = useState('');
   const [industry, setIndustry] = useState('');
@@ -697,7 +689,7 @@ export function OnboardingPage() {
       <div className="onboarding-shell">
         <header className="onboarding-topbar">
           <div className="onboarding-brand">
-            <span className="brand-mark">G</span>
+            <BrandMark size={38} />
             <div>
               <strong>Gideon Business</strong>
               <small>Business operating workspace</small>
