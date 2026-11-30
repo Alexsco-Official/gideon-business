@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { getCurrentContext, errorMessage } from '../../lib/api';
+import { formatMoney } from '../../lib/format';
 import { EmptyState, PageHeader } from '../../components/ui';
 import { DashboardSkeleton } from '../../components/skeletons';
 import type {
@@ -13,7 +14,6 @@ import './dashboard.css';
 
 type Counts = {
   leads: number;
-  open: number;
   knowledge: number;
   products: number;
   sales: number;
@@ -21,16 +21,26 @@ type Counts = {
 
 const emptyCounts: Counts = {
   leads: 0,
-  open: 0,
   knowledge: 0,
   products: 0,
   sales: 0,
+};
+
+// This month's totals, worked out by the database.
+type Summary = {
+  can_see_sales: boolean;
+  can_see_finance: boolean;
+  sales_total: number | null;
+  sales_count: number | null;
+  expenses_total: number | null;
+  expenses_count: number | null;
 };
 
 export function DashboardPage() {
   const [business, setBusiness] = useState<Business | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [counts, setCounts] = useState<Counts>(emptyCounts);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [logs, setLogs] = useState<AgentLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,9 +59,23 @@ export function DashboardPage() {
 
         if (!context?.business) return;
 
+        const now = new Date();
+
+        const monthStart = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          1,
+        ).toISOString();
+
+        const nextMonth = new Date(
+          now.getFullYear(),
+          now.getMonth() + 1,
+          1,
+        ).toISOString();
+
         const [
           leads,
-          conversations,
+          monthSummary,
           knowledge,
           products,
           sales,
@@ -61,10 +85,10 @@ export function DashboardPage() {
             .from('leads')
             .select('id', { count: 'exact', head: true }),
 
-          supabase
-            .from('conversations')
-            .select('id', { count: 'exact', head: true })
-            .eq('status', 'open'),
+          supabase.rpc('records_summary', {
+            p_from: monthStart,
+            p_to: nextMonth,
+          }),
 
           supabase
             .from('knowledge_items')
@@ -87,7 +111,7 @@ export function DashboardPage() {
 
         for (const result of [
           leads,
-          conversations,
+          monthSummary,
           knowledge,
           products,
           sales,
@@ -100,12 +124,12 @@ export function DashboardPage() {
 
         setCounts({
           leads: leads.count ?? 0,
-          open: conversations.count ?? 0,
           knowledge: knowledge.count ?? 0,
           products: products.count ?? 0,
           sales: sales.count ?? 0,
         });
 
+        setSummary(monthSummary.data as Summary);
         setLogs((activity.data ?? []) as AgentLog[]);
       } catch (e) {
         if (mounted) {
@@ -174,27 +198,43 @@ export function DashboardPage() {
 
       <section className="stat-grid dashboard-stats">
         <Stat
+          label="Sales"
+          value={
+            summary?.can_see_sales
+              ? formatMoney(Number(summary.sales_total))
+              : '—'
+          }
+          description={
+            summary?.can_see_sales
+              ? `This month · ${summary.sales_count} sale${summary.sales_count === 1 ? '' : 's'}`
+              : 'Not available for your role'
+          }
+          href="/records"
+          icon={<TrendIcon />}
+        />
+
+        <Stat
+          label="Expenses"
+          value={
+            summary?.can_see_finance
+              ? formatMoney(Number(summary.expenses_total))
+              : '—'
+          }
+          description={
+            summary?.can_see_finance
+              ? `This month · ${summary.expenses_count} expense${summary.expenses_count === 1 ? '' : 's'}`
+              : 'Not available for your role'
+          }
+          href="/records"
+          icon={<ReceiptIcon />}
+        />
+
+        <Stat
           label="Leads"
           value={counts.leads}
           description="Customer opportunities"
           href="/leads"
           icon={<UsersIcon />}
-        />
-
-        <Stat
-          label="Open conversations"
-          value={counts.open}
-          description="Waiting for a reply"
-          href="/conversations"
-          icon={<ChatIcon />}
-        />
-
-        <Stat
-          label="Knowledge"
-          value={counts.knowledge}
-          description="Items your assistant can use"
-          href="/knowledge"
-          icon={<BookIcon />}
         />
       </section>
 
@@ -295,7 +335,7 @@ function Stat({
   icon,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   description: string;
   href: string;
   icon: React.ReactNode;
@@ -371,49 +411,6 @@ function UsersIcon() {
   );
 }
 
-function ChatIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="19"
-      height="19"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.5 8.5 0 0 1-4-.95L4 19l1.1-3.2A7.3 7.3 0 0 1 4.5 12 7.5 7.5 0 0 1 12 4.5a7.5 7.5 0 0 1 8 7Z"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function BookIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="19"
-      height="19"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M5 4.5h10a4 4 0 0 1 4 4V20H9a4 4 0 0 0-4 4V4.5Z"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M9 20a4 4 0 0 1 4 4"
-        stroke="currentColor"
-        strokeWidth="1.7"
-      />
-    </svg>
-  );
-}
-
 function ActivityIcon() {
   return (
     <svg
@@ -447,6 +444,46 @@ function CheckIcon() {
         d="M4.5 10.5l3.5 3.5 7.5-8"
         stroke="currentColor"
         strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TrendIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="19"
+      height="19"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M4 16l5-5 4 4 7-8M15 7h5v5"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ReceiptIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="19"
+      height="19"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6"
+        stroke="currentColor"
+        strokeWidth="1.7"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
