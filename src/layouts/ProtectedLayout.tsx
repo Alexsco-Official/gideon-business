@@ -20,6 +20,7 @@ import type {
 
 import './mobile-nav.css';
 import { Bone, RouteSkeleton } from '../components/skeletons';
+import { BrandMark } from '../components/BrandMark';
 
 type IconProps = {
   size?: number;
@@ -39,9 +40,9 @@ const links = [
     icon: LeadsIcon,
   },
   {
-    to: '/conversations',
-    label: 'Conversations',
-    description: 'Customer messages',
+    to: '/assistant',
+    label: 'Ask Gideon',
+    description: 'Help and answers',
     icon: ConversationsIcon,
   },
   {
@@ -202,9 +203,7 @@ export function ProtectedLayout() {
       <aside className="sidebar">
         <div className="sidebar-brand">
           <div className="brand">
-            <span className="brand-mark">
-              G
-            </span>
+            <BrandMark />
 
             <div>
               <strong>Gideon</strong>
@@ -290,9 +289,7 @@ export function ProtectedLayout() {
 
       <div className="mobile-top">
         <div className="mobile-brand">
-          <span className="brand-mark">
-            G
-          </span>
+          <BrandMark />
 
           <div>
             <strong>Gideon</strong>
