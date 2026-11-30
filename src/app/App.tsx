@@ -3,6 +3,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useParams,
 } from 'react-router-dom';
 
 import { AuthProvider } from '../features/auth/AuthContext';
@@ -28,6 +29,14 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 
 import { ProtectedLayout } from '../layouts/ProtectedLayout';
 import { InventoryPage } from '../features/inventory/InventoryPage';
+
+function OldChatRedirect() {
+  const { id } = useParams();
+
+  return (
+    <Navigate to={id ? `/assistant/${id}` : '/assistant'} replace />
+  );
+}
 
 export default function App() {
   return (
@@ -73,13 +82,25 @@ export default function App() {
             />
 
             <Route
-              path="/conversations"
+              path="/assistant"
               element={<ConversationsPage />}
             />
 
             <Route
-              path="/conversations/:id"
+              path="/assistant/:id"
               element={<ConversationDetailPage />}
+            />
+
+            {/* The page used to live at /conversations. Old links and
+                bookmarks still work. */}
+            <Route
+              path="/conversations"
+              element={<OldChatRedirect />}
+            />
+
+            <Route
+              path="/conversations/:id"
+              element={<OldChatRedirect />}
             />
 
             <Route
