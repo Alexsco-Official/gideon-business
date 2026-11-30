@@ -553,3 +553,24 @@
     justify-content: center;
   }
 }
+
+/* Period choice above the summary cards. */
+.records-period-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.records-period-row h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.records-period-row select {
+  width: auto;
+  min-width: 150px;
+  min-height: 40px;
+}
