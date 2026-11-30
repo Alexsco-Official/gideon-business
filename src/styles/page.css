@@ -38,3 +38,14 @@
     font-size: 24px;
   }
 }
+
+/* Notices that sit directly under a page header. */
+.content .conversation-notice {
+  margin-bottom: 18px;
+}
+
+/* The logo mark never shrinks inside a flex row. */
+.brand-logo {
+  display: block;
+  flex-shrink: 0;
+}
