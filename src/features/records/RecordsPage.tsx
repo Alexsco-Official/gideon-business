@@ -1,6 +1,7 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
+import { formatMoney } from '../../lib/format';
 import './records.css';
 import {
   ListRowsSkeleton,
@@ -50,12 +51,51 @@ type TimelineItem = {
   meta?: string;
 };
 
-function formatMoney(value: number) {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    maximumFractionDigits: 0,
-  }).format(value);
+type Period = 'month' | 'last-month' | 'year' | 'all';
+
+type Summary = {
+  can_see_sales: boolean;
+  can_see_finance: boolean;
+  sales_total: number | null;
+  sales_count: number | null;
+  expenses_total: number | null;
+  expenses_count: number | null;
+  payments_in: number | null;
+  payments_out: number | null;
+};
+
+const periodLabels: Record<Period, string> = {
+  month: 'This month',
+  'last-month': 'Last month',
+  year: 'This year',
+  all: 'All time',
+};
+
+// Start (included) and end (excluded) of a period, in the person's own
+// time zone, as the database expects them.
+function periodRange(period: Period) {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+
+  const range = (from: Date, to: Date) => ({
+    from: from.toISOString(),
+    to: to.toISOString(),
+  });
+
+  if (period === 'month') {
+    return range(new Date(year, month, 1), new Date(year, month + 1, 1));
+  }
+
+  if (period === 'last-month') {
+    return range(new Date(year, month - 1, 1), new Date(year, month, 1));
+  }
+
+  if (period === 'year') {
+    return range(new Date(year, 0, 1), new Date(year + 1, 0, 1));
+  }
+
+  return { from: null, to: null };
 }
 
 function formatDate(value: string) {
@@ -199,6 +239,36 @@ export function RecordsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [period, setPeriod] = useState<Period>('month');
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const summaryRequest = useRef(0);
+
+  // The totals come from the database and cover every record in the
+  // chosen period, not just the latest ones shown in the list below.
+  async function loadSummary(nextPeriod: Period = period) {
+    const { from, to } = periodRange(nextPeriod);
+
+    // If the period is changed again while an answer is still on its
+    // way, only the newest answer may be shown.
+    const requestId = ++summaryRequest.current;
+
+    const { data, error: summaryError } = await supabase.rpc(
+      'records_summary',
+      { p_from: from, p_to: to },
+    );
+
+    if (requestId !== summaryRequest.current) {
+      return;
+    }
+
+    if (summaryError) {
+      setError(errorMessage(summaryError));
+      return;
+    }
+
+    setSummary(data as Summary);
+  }
+
   async function load() {
     setLoading(true);
     setError('');
@@ -248,6 +318,11 @@ export function RecordsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    setSummary(null);
+    loadSummary(period);
+  }, [period]);
 
   const timeline = useMemo<TimelineItem[]>(() => {
     const saleItems: TimelineItem[] = sales.map((sale) => ({
@@ -302,34 +377,6 @@ export function RecordsPage() {
         .includes(q),
     );
   }, [timeline, search]);
-
-  const totals = useMemo(() => {
-    const salesTotal = sales.reduce(
-      (sum, item) => sum + Number(item.total),
-      0,
-    );
-
-    const expensesTotal = expenses.reduce(
-      (sum, item) => sum + Number(item.amount),
-      0,
-    );
-
-    const income = transactions
-      .filter((item) => item.transaction_type === 'income')
-      .reduce((sum, item) => sum + Number(item.amount), 0);
-
-    const outgoing = transactions
-      .filter((item) => item.transaction_type === 'expense')
-      .reduce((sum, item) => sum + Number(item.amount), 0);
-
-    return {
-      salesTotal,
-      expensesTotal,
-      income,
-      outgoing,
-      cashMovement: income - outgoing,
-    };
-  }, [sales, expenses, transactions]);
 
   function openCreate(nextKind: RecordKind) {
     setKind(nextKind);
@@ -474,7 +521,7 @@ export function RecordsPage() {
       }
 
       setOpen(false);
-      await load();
+      await Promise.all([load(), loadSummary()]);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -527,52 +574,90 @@ export function RecordsPage() {
         </div>
       )}
 
-      {loading ? (
+      <div className="records-period-row">
+        <h2>Summary</h2>
+
+        <select
+          aria-label="Time period"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as Period)}
+        >
+          {(Object.keys(periodLabels) as Period[]).map((key) => (
+            <option key={key} value={key}>
+              {periodLabels[key]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {!summary ? (
         <StatCardsSkeleton count={3} />
       ) : (
         <section className="records-summary">
           <div>
-            <span>Sales recorded</span>
+            <span>Sales</span>
 
-            <strong>
-              {formatMoney(totals.salesTotal)}
-            </strong>
+            {summary.can_see_sales ? (
+              <>
+                <strong>{formatMoney(Number(summary.sales_total))}</strong>
 
-            <small>
-              {sales.length} sale{sales.length === 1 ? '' : 's'}
-            </small>
+                <small>
+                  {summary.sales_count} sale
+                  {summary.sales_count === 1 ? '' : 's'}
+                </small>
+              </>
+            ) : (
+              <small>Not available for your role</small>
+            )}
           </div>
 
           <div>
-            <span>Expenses recorded</span>
+            <span>Expenses</span>
 
-            <strong>
-              {formatMoney(totals.expensesTotal)}
-            </strong>
+            {summary.can_see_finance ? (
+              <>
+                <strong>
+                  {formatMoney(Number(summary.expenses_total))}
+                </strong>
 
-            <small>
-              {expenses.length} expense
-              {expenses.length === 1 ? '' : 's'}
-            </small>
+                <small>
+                  {summary.expenses_count} expense
+                  {summary.expenses_count === 1 ? '' : 's'}
+                </small>
+              </>
+            ) : (
+              <small>Not available for your role</small>
+            )}
           </div>
 
           <div>
-            <span>Cash movement</span>
+            <span>Payments</span>
 
-            <strong
-              className={
-                totals.cashMovement >= 0
-                  ? 'positive'
-                  : 'negative'
-              }
-            >
-              {formatMoney(totals.cashMovement)}
-            </strong>
+            {summary.can_see_finance ? (
+              <>
+                <strong
+                  className={
+                    Number(summary.payments_in) -
+                      Number(summary.payments_out) >=
+                    0
+                      ? 'positive'
+                      : 'negative'
+                  }
+                >
+                  {formatMoney(
+                    Number(summary.payments_in) -
+                      Number(summary.payments_out),
+                  )}
+                </strong>
 
-            <small>
-              {formatMoney(totals.income)} in ·{' '}
-              {formatMoney(totals.outgoing)} out
-            </small>
+                <small>
+                  {formatMoney(Number(summary.payments_in))} received ·{' '}
+                  {formatMoney(Number(summary.payments_out))} paid out
+                </small>
+              </>
+            ) : (
+              <small>Not available for your role</small>
+            )}
           </div>
         </section>
       )}
