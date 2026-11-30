@@ -13,7 +13,7 @@ type ConversationWithLead = Conversation & {
 type Filter = 'all' | 'open' | 'closed'
 
 function initials(name?: string | null) {
-  if (!name) return 'WC'
+  if (!name) return 'G'
 
   return name
     .split(' ')
@@ -150,12 +150,12 @@ function ConversationCard({
 }: {
   conversation: ConversationWithLead
 }) {
-  const customerName = conversation.lead?.name || 'Web conversation'
+  const customerName = conversation.lead?.name || 'Chat with Gideon'
 
   return (
     <Link
       className="conversation-item"
-      to={`/conversations/${conversation.id}`}
+      to={`/assistant/${conversation.id}`}
     >
       <div className="conversation-avatar">
         {initials(conversation.lead?.name)}
@@ -184,7 +184,7 @@ function ConversationCard({
 
         <p className="conversation-preview">
           {conversation.lead?.email ||
-            'No customer message yet. Open the conversation to continue.'}
+            'No messages yet. Open the chat to continue.'}
         </p>
       </div>
 
@@ -258,7 +258,7 @@ export function ConversationsPage() {
 
       if (createError) throw createError
 
-      window.location.href = `/conversations/${data.id}`
+      window.location.href = `/assistant/${data.id}`
     } catch (e) {
       setError(errorMessage(e))
     }
@@ -293,14 +293,20 @@ export function ConversationsPage() {
   return (
     <>
       <PageHeader
-        title="Conversations"
-        text="Read and reply to your customers' messages."
+        title="Ask Gideon"
+        text="Chat with Gideon to get help using the app and to ask about your business."
         action={
           <button className="primary" onClick={create}>
-            New conversation
+            New chat
           </button>
         }
       />
+
+      <div className="alert conversation-notice">
+        Gideon cannot reply yet. You can start chats and write
+        messages now, and replies will begin when the assistant is
+        switched on.
+      </div>
 
       {error && <div className="alert error">{error}</div>}
 
@@ -328,8 +334,8 @@ export function ConversationsPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search conversations..."
-              aria-label="Search conversations"
+              placeholder="Search chats..."
+              aria-label="Search chats"
             />
           </div>
 
@@ -367,11 +373,11 @@ export function ConversationsPage() {
           </div>
 
           <EmptyState
-            title="No conversations yet"
-            text="Start a web conversation to test the workspace. WhatsApp and Instagram are not connected in Phase 1."
+            title="No chats yet"
+            text="Start a chat to ask Gideon for help or about your business."
             action={
               <button className="secondary" onClick={create}>
-                Start conversation
+                Start a chat
               </button>
             }
           />
@@ -381,7 +387,7 @@ export function ConversationsPage() {
           <div className="conversation-empty-icon">
             <SearchIcon />
           </div>
-          <h3>No conversations found</h3>
+          <h3>No chats found</h3>
           <p>Try another search or change the current filter.</p>
           <button
             className="secondary"
@@ -498,13 +504,13 @@ export function ConversationDetailPage() {
         ) : (
           <EmptyState
             title="Conversation not found"
-            text="This conversation may have been removed or you may not have access to it."
+            text="This chat may have been removed or you may not have access to it."
             action={
               <button
                 className="secondary"
-                onClick={() => navigate('/conversations')}
+                onClick={() => navigate('/assistant')}
               >
-                Back to conversations
+                Back to chats
               </button>
             }
           />
@@ -513,18 +519,18 @@ export function ConversationDetailPage() {
     )
   }
 
-  const customerName = lead?.name || 'Web conversation'
+  const customerName = lead?.name || 'Chat with Gideon'
 
   return (
     <section className="conversation-workspace">
       <header className="conversation-chat-header">
         <button
           className="conversation-back"
-          onClick={() => navigate('/conversations')}
-          aria-label="Back to conversations"
+          onClick={() => navigate('/assistant')}
+          aria-label="Back to chats"
         >
           <BackIcon />
-          <span>Conversations</span>
+          <span>Ask Gideon</span>
         </button>
 
         <div className="conversation-customer">
@@ -597,7 +603,7 @@ export function ConversationDetailPage() {
 
             <h2>No messages yet</h2>
             <p>
-              Send the first message below to create an interaction.
+              Write your first message below.
             </p>
           </div>
         )}
@@ -608,7 +614,7 @@ export function ConversationDetailPage() {
           <input
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Write a message..."
+            placeholder="Ask Gideon anything..."
             aria-label="Message"
             disabled={busy}
           />
@@ -625,9 +631,9 @@ export function ConversationDetailPage() {
         </div>
 
         <div className="composer-hint">
-          <span>Web conversation</span>
+          <span>Chat with Gideon</span>
           <span>•</span>
-          <span>Phase 1</span>
+          <span>Replies are not switched on yet</span>
         </div>
       </form>
 
