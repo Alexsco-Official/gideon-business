@@ -82,14 +82,6 @@ function createEmptyForm(): MovementForm {
   };
 }
 
-function formatMoney(value: number) {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 function formatQuantity(value: number) {
   return new Intl.NumberFormat('en-NG', {
     maximumFractionDigits: 3,
