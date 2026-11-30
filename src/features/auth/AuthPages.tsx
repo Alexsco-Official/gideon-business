@@ -12,6 +12,7 @@ import {
   siteUrl,
 } from '../../lib/authConfig';
 import { useAuth } from './AuthContext';
+import { BrandMark } from '../../components/BrandMark';
 
 function AuthCard({ mode }: { mode: 'login' | 'signup' }) {
   const navigate = useNavigate();
@@ -91,7 +92,7 @@ function AuthCard({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <main className="auth-page">
       <div className="auth-brand">
-        <span className="brand-mark">G</span>
+        <BrandMark />
 
         <div>
           <strong>Gideon Business</strong>
