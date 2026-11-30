@@ -283,7 +283,7 @@ export function LeadsSkeleton() {
 
 export function ConversationsSkeleton() {
   return (
-    <LoadingRegion label="Loading conversations">
+    <LoadingRegion label="Loading chats">
       <HeaderSkeleton />
       <ToolbarSkeleton />
       <ListRowsSkeleton rows={5} />
@@ -328,7 +328,12 @@ export function SettingsSkeleton() {
 
 export function RouteSkeleton({ pathname }: { pathname: string }) {
   if (pathname.startsWith('/leads')) return <LeadsSkeleton />;
-  if (pathname.startsWith('/conversations')) return <ConversationsSkeleton />;
+  if (
+    pathname.startsWith('/assistant') ||
+    pathname.startsWith('/conversations')
+  ) {
+    return <ConversationsSkeleton />;
+  }
   if (pathname.startsWith('/knowledge')) return <KnowledgeSkeleton />;
   if (pathname.startsWith('/records')) return <RecordsSkeleton />;
   if (pathname.startsWith('/products')) return <ProductsSkeleton />;
