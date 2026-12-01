@@ -574,3 +574,15 @@
   min-width: 150px;
   min-height: 40px;
 }
+
+/* Short note under the product picker in the sale form */
+.records-stock-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ocean-line);
+  border-radius: 10px;
+  background: var(--ocean-soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+}
