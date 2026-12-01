@@ -19,6 +19,7 @@ import {
   ConversationsPage,
   ConversationDetailPage,
 } from '../features/conversations/ConversationsPage';
+import { CustomersPage } from '../features/customers/CustomersPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { KnowledgePage } from '../features/knowledge/KnowledgePage';
 import { LeadsPage } from '../features/leads/LeadsPage';
@@ -26,6 +27,7 @@ import { OnboardingPage } from '../features/onboarding/OnboardingPage';
 import { ProductsPage } from '../features/products/ProductsPage';
 import { RecordsPage } from '../features/records/RecordsPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { SuppliersPage } from '../features/suppliers/SuppliersPage';
 
 import { ProtectedLayout } from '../layouts/ProtectedLayout';
 import { InventoryPage } from '../features/inventory/InventoryPage';
@@ -79,6 +81,16 @@ export default function App() {
             <Route
               path="/leads"
               element={<LeadsPage />}
+            />
+
+            <Route
+              path="/customers"
+              element={<CustomersPage />}
+            />
+
+            <Route
+              path="/suppliers"
+              element={<SuppliersPage />}
             />
 
             <Route
