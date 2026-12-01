@@ -40,6 +40,12 @@ const links = [
     icon: LeadsIcon,
   },
   {
+    to: '/customers',
+    label: 'Customers',
+    description: 'People you sell to',
+    icon: CustomersIcon,
+  },
+  {
     to: '/assistant',
     label: 'Ask Gideon',
     description: 'Help and answers',
@@ -62,6 +68,12 @@ const links = [
     label: 'Products',
     description: 'Products & services',
     icon: ProductsIcon,
+  },
+  {
+    to: '/suppliers',
+    label: 'Suppliers',
+    description: 'People you buy from',
+    icon: SuppliersIcon,
   },
   {
   to: '/inventory',
@@ -491,6 +503,94 @@ function LeadsIcon({
         stroke="currentColor"
         strokeWidth="1.7"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function CustomersIcon({
+  size = 19,
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        cx="9"
+        cy="8"
+        r="3"
+        stroke="currentColor"
+        strokeWidth="1.7"
+      />
+
+      <path
+        d="M3.5 19a5.5 5.5 0 0 1 11 0"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+
+      <circle
+        cx="17"
+        cy="9"
+        r="2.3"
+        stroke="currentColor"
+        strokeWidth="1.7"
+      />
+
+      <path
+        d="M16.5 14.2a4.5 4.5 0 0 1 4.5 4.3"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function SuppliersIcon({
+  size = 19,
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M3 6.5h11v9H3z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+
+      <path
+        d="M14 9.5h3.6L21 12.6v2.9h-7"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+
+      <circle
+        cx="7.5"
+        cy="17.5"
+        r="1.8"
+        stroke="currentColor"
+        strokeWidth="1.7"
+      />
+
+      <circle
+        cx="17.5"
+        cy="17.5"
+        r="1.8"
+        stroke="currentColor"
+        strokeWidth="1.7"
       />
     </svg>
   );
