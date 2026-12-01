@@ -1,0 +1,55 @@
+/* Lead card actions: convert to customer and edit. Colors from tokens only. */
+
+.lead-card-actions {
+  display: grid;
+  margin-top: auto;
+}
+
+.lead-card-actions .lead-edit-button {
+  margin-top: 0;
+}
+
+.lead-convert-button,
+.lead-customer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.lead-convert-button {
+  color: var(--jade);
+}
+
+.lead-convert-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.lead-convert-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lead-customer-link {
+  color: var(--muted);
+}
+
+.lead-customer-link span:last-child {
+  color: var(--ocean);
+}
+
+.lead-convert-button:focus-visible,
+.lead-customer-link:focus-visible {
+  outline: 2px solid var(--ocean);
+  outline-offset: 2px;
+}
