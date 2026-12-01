@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
+import { useWorkspace } from '../../lib/useWorkspace';
 import { EmptyState, PageHeader } from '../../components/ui';
 import {
   Bone,
@@ -8,6 +10,18 @@ import {
   ToolbarSkeleton,
 } from '../../components/skeletons';
 import type { Lead, LeadStatus } from '../../types/database';
+
+import './leads.css';
+
+// Roles that may turn a lead into a customer. The database checks too.
+const convertRoles = [
+  'owner',
+  'admin',
+  'manager',
+  'staff',
+  'agent',
+  'accountant',
+];
 
 const statuses: LeadStatus[] = [
   'new',
@@ -94,9 +108,17 @@ function StatusIcon({ status }: { status: LeadStatus }) {
 function LeadCard({
   lead,
   onEdit,
+  isCustomer,
+  canConvert,
+  converting,
+  onConvert,
 }: {
   lead: Lead;
   onEdit: (lead: Lead) => void;
+  isCustomer: boolean;
+  canConvert: boolean;
+  converting: boolean;
+  onConvert: (lead: Lead) => void;
 }) {
   const status = lead.status as LeadStatus;
 
@@ -178,23 +200,45 @@ function LeadCard({
         </div>
       )}
 
-      <button
-        type="button"
-        className="lead-edit-button"
-        onClick={() => onEdit(lead)}
-      >
-        <span>Edit lead</span>
+      <div className="lead-card-actions">
+        {isCustomer ? (
+          <Link to="/customers" className="lead-customer-link">
+            <span>Already a customer</span>
+            <span>View</span>
+          </Link>
+        ) : (
+          canConvert && (
+            <button
+              type="button"
+              className="lead-convert-button"
+              onClick={() => onConvert(lead)}
+              disabled={converting}
+            >
+              <span>
+                {converting ? 'Converting…' : 'Convert to customer'}
+              </span>
+            </button>
+          )
+        )}
 
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M5 12h13M13 7l5 5-5 5"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+        <button
+          type="button"
+          className="lead-edit-button"
+          onClick={() => onEdit(lead)}
+        >
+          <span>Edit lead</span>
+
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M5 12h13M13 7l5 5-5 5"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
     </article>
   );
 }
@@ -208,16 +252,55 @@ export function LeadsPage() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | LeadStatus>('all');
+  const [customerLeads, setCustomerLeads] = useState<Set<string>>(
+    new Set(),
+  );
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+
+  const workspace = useWorkspace();
+  const canConvert =
+    workspace.role !== null && convertRoles.includes(workspace.role);
 
   async function load() {
-    const { data, error } = await supabase
-      .from('leads')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const [leadsResult, customersResult] = await Promise.all([
+      supabase
+        .from('leads')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase.from('customers').select('lead_id').not('lead_id', 'is', null),
+    ]);
 
-    if (error) throw error;
+    if (leadsResult.error) throw leadsResult.error;
 
-    setItems((data ?? []) as Lead[]);
+    setItems((leadsResult.data ?? []) as Lead[]);
+
+    // If the customer list cannot be read, the cards simply show the
+    // convert button. The database still refuses a second conversion.
+    setCustomerLeads(
+      new Set(
+        (customersResult.data ?? []).map((row) => String(row.lead_id)),
+      ),
+    );
+  }
+
+  async function convert(lead: Lead) {
+    setConvertingId(lead.id);
+    setError('');
+
+    try {
+      const { error: convertError } = await supabase.rpc(
+        'convert_lead_to_customer',
+        { p_lead_id: lead.id },
+      );
+
+      if (convertError) throw convertError;
+
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setConvertingId(null);
+    }
   }
 
   useEffect(() => {
@@ -487,6 +570,10 @@ export function LeadsPage() {
               key={lead.id}
               lead={lead}
               onEdit={openEdit}
+              isCustomer={customerLeads.has(lead.id)}
+              canConvert={canConvert}
+              converting={convertingId === lead.id}
+              onConvert={convert}
             />
           ))}
         </div>
