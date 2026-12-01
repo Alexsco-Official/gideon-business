@@ -281,6 +281,17 @@ export function LeadsSkeleton() {
   );
 }
 
+export function PartiesSkeleton({ label }: { label: string }) {
+  return (
+    <LoadingRegion label={`Loading ${label}`}>
+      <HeaderSkeleton />
+      <StatCardsSkeleton count={3} />
+      <ToolbarSkeleton />
+      <ListRowsSkeleton rows={6} />
+    </LoadingRegion>
+  );
+}
+
 export function ConversationsSkeleton() {
   return (
     <LoadingRegion label="Loading chats">
@@ -328,6 +339,12 @@ export function SettingsSkeleton() {
 
 export function RouteSkeleton({ pathname }: { pathname: string }) {
   if (pathname.startsWith('/leads')) return <LeadsSkeleton />;
+  if (pathname.startsWith('/customers')) {
+    return <PartiesSkeleton label="customers" />;
+  }
+  if (pathname.startsWith('/suppliers')) {
+    return <PartiesSkeleton label="suppliers" />;
+  }
   if (
     pathname.startsWith('/assistant') ||
     pathname.startsWith('/conversations')
