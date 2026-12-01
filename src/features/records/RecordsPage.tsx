@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
+import { useWorkspace } from '../../lib/useWorkspace';
 import './records.css';
 import {
   ListRowsSkeleton,
@@ -52,6 +53,18 @@ type TimelineItem = {
 };
 
 type Period = 'month' | 'last-month' | 'year' | 'all';
+
+type SaleProduct = {
+  id: string;
+  name: string;
+  item_type: 'product' | 'service';
+  selling_price: number;
+  track_inventory: boolean;
+};
+
+// Roles that may sell items whose stock is tracked. The database
+// enforces the same rule. This only keeps the picker honest.
+const stockRoles = ['owner', 'admin', 'manager', 'staff'];
 
 type Summary = {
   can_see_sales: boolean;
@@ -241,6 +254,17 @@ export function RecordsPage() {
 
   const [period, setPeriod] = useState<Period>('month');
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [customers, setCustomers] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [products, setProducts] = useState<SaleProduct[]>([]);
+  const [pickedProduct, setPickedProduct] = useState<SaleProduct | null>(
+    null,
+  );
+
+  const workspace = useWorkspace();
+  const canSellStock =
+    workspace.role !== null && stockRoles.includes(workspace.role);
   const summaryRequest = useRef(0);
 
   // The totals come from the database and cover every record in the
@@ -324,6 +348,42 @@ export function RecordsPage() {
     loadSummary(period);
   }, [period]);
 
+  // Saved customers for the sale form. Loaded each time the form opens,
+  // so a customer added a minute ago is already there.
+  useEffect(() => {
+    if (!open || kind !== 'sale') {
+      return;
+    }
+
+    let alive = true;
+
+    supabase
+      .from('customers')
+      .select('id, name')
+      .eq('is_active', true)
+      .order('name', { ascending: true })
+      .then(({ data }) => {
+        if (alive && data) {
+          setCustomers(data as { id: string; name: string }[]);
+        }
+      });
+
+    supabase
+      .from('products')
+      .select('id, name, item_type, selling_price, track_inventory')
+      .eq('active', true)
+      .order('name', { ascending: true })
+      .then(({ data }) => {
+        if (alive && data) {
+          setProducts(data as SaleProduct[]);
+        }
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [open, kind]);
+
   const timeline = useMemo<TimelineItem[]>(() => {
     const saleItems: TimelineItem[] = sales.map((sale) => ({
       id: `sale-${sale.id}`,
@@ -378,7 +438,30 @@ export function RecordsPage() {
     );
   }, [timeline, search]);
 
+  // Choosing a product fills in its name and price. Both stay editable.
+  function pickProduct(id: string, form: HTMLFormElement | null) {
+    const product = products.find((item) => item.id === id) ?? null;
+
+    setPickedProduct(product);
+
+    if (!product || !form) {
+      return;
+    }
+
+    const description = form.elements.namedItem('description');
+    const price = form.elements.namedItem('unit_price');
+
+    if (description instanceof HTMLInputElement) {
+      description.value = product.name;
+    }
+
+    if (price instanceof HTMLInputElement) {
+      price.value = String(Number(product.selling_price));
+    }
+  }
+
   function openCreate(nextKind: RecordKind) {
+    setPickedProduct(null);
     setKind(nextKind);
     setError('');
     setOpen(true);
@@ -419,6 +502,11 @@ export function RecordsPage() {
         const customerName =
           String(form.get('customer_name') || '').trim() || null;
 
+        const customerId =
+          String(form.get('customer_id') || '') || null;
+
+        const productId = String(form.get('product_id') || '') || null;
+
         const description = String(
           form.get('description') || '',
         ).trim();
@@ -442,9 +530,17 @@ export function RecordsPage() {
         // items together, so a failure never leaves a half-saved sale.
         const { error: saleError } = await supabase.rpc('record_sale', {
           p_items: [
-            { description, quantity, unit_price: unitPrice },
+            productId
+              ? {
+                  description,
+                  quantity,
+                  unit_price: unitPrice,
+                  product_id: productId,
+                }
+              : { description, quantity, unit_price: unitPrice },
           ],
           p_customer_name: customerName,
+          p_customer_id: customerId,
           p_sale_date: date,
           p_notes: String(form.get('notes') || '').trim() || null,
         });
@@ -791,12 +887,31 @@ export function RecordsPage() {
 
             {kind === 'sale' && (
               <>
+                {customers.length > 0 && (
+                  <label>
+                    Saved customer
+                    <select name="customer_id" defaultValue="">
+                      <option value="">Not selected</option>
+
+                      {customers.map((customer) => (
+                        <option key={customer.id} value={customer.id}>
+                          {customer.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
                 <div className="records-form-grid">
                   <label>
                     Customer name
                     <input
                       name="customer_name"
-                      placeholder="Optional"
+                      placeholder={
+                        customers.length > 0
+                          ? 'Optional. Uses the saved customer if empty'
+                          : 'Optional'
+                      }
                       autoComplete="off"
                     />
                   </label>
@@ -811,6 +926,51 @@ export function RecordsPage() {
                     />
                   </label>
                 </div>
+
+                {products.length > 0 && (
+                  <label>
+                    Product or service
+                    <select
+                      name="product_id"
+                      defaultValue=""
+                      onChange={(e) =>
+                        pickProduct(
+                          e.currentTarget.value,
+                          e.currentTarget.form,
+                        )
+                      }
+                    >
+                      <option value="">Not selected</option>
+
+                      {products.map((product) => {
+                        const locked =
+                          product.track_inventory &&
+                          product.item_type === 'product' &&
+                          !canSellStock;
+
+                        return (
+                          <option
+                            key={product.id}
+                            value={product.id}
+                            disabled={locked}
+                          >
+                            {product.name} ·{' '}
+                            {formatMoney(Number(product.selling_price))}
+                            {locked ? ' (stock item, needs staff)' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                )}
+
+                {pickedProduct &&
+                  pickedProduct.track_inventory &&
+                  pickedProduct.item_type === 'product' && (
+                    <p className="records-stock-note">
+                      Stock for this item goes down by the quantity sold.
+                    </p>
+                  )}
 
                 <label>
                   What was sold
