@@ -22,6 +22,8 @@ import {
 import { CustomersPage } from '../features/customers/CustomersPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { KnowledgePage } from '../features/knowledge/KnowledgePage';
+import { InvoiceDetailPage } from '../features/invoices/InvoiceDetailPage';
+import { InvoicesPage } from '../features/invoices/InvoicesPage';
 import { LeadsPage } from '../features/leads/LeadsPage';
 import { OnboardingPage } from '../features/onboarding/OnboardingPage';
 import { ProductsPage } from '../features/products/ProductsPage';
@@ -86,6 +88,16 @@ export default function App() {
             <Route
               path="/customers"
               element={<CustomersPage />}
+            />
+
+            <Route
+              path="/invoices"
+              element={<InvoicesPage />}
+            />
+
+            <Route
+              path="/invoices/:id"
+              element={<InvoiceDetailPage />}
             />
 
             <Route
