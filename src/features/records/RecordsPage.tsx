@@ -39,6 +39,8 @@ type Transaction = {
   payment_method: string | null;
   reference: string | null;
   notes: string | null;
+  invoice_id: string | null;
+  reversed_at: string | null;
 };
 
 type TimelineItem = {
@@ -50,6 +52,7 @@ type TimelineItem = {
   date: string;
   direction: 'in' | 'out';
   meta?: string;
+  reversed?: boolean;
 };
 
 type Period = 'month' | 'last-month' | 'year' | 'all';
@@ -319,7 +322,7 @@ export function RecordsPage() {
           supabase
             .from('transactions')
             .select(
-              'id, transaction_type, amount, transaction_date, category, payment_method, reference, notes',
+              'id, transaction_type, amount, transaction_date, category, payment_method, reference, notes, invoice_id, reversed_at',
             )
             .order('transaction_date', { ascending: false })
             .limit(50),
@@ -410,13 +413,18 @@ export function RecordsPage() {
     const paymentItems: TimelineItem[] = transactions.map((transaction) => ({
       id: `payment-${transaction.id}`,
       kind: 'payment',
-      title: transaction.reference || 'Payment recorded',
+      title:
+        transaction.reference ||
+        (transaction.invoice_id ? 'Invoice payment' : 'Payment recorded'),
       subtitle: transaction.category,
       amount: Number(transaction.amount),
       date: transaction.transaction_date,
       direction:
         transaction.transaction_type === 'income' ? 'in' : 'out',
-      meta: transaction.payment_method || transaction.transaction_type,
+      meta: transaction.reversed_at
+        ? `Reversed${transaction.payment_method ? ` · ${transaction.payment_method}` : ''}`
+        : transaction.payment_method || transaction.transaction_type,
+      reversed: Boolean(transaction.reversed_at),
     }));
 
     return [...saleItems, ...expenseItems, ...paymentItems].sort(
@@ -830,7 +838,7 @@ export function RecordsPage() {
                 </div>
 
                 <strong
-                  className={`records-amount ${item.direction}`}
+                  className={`records-amount ${item.direction} ${item.reversed ? 'reversed' : ''}`}
                 >
                   {item.direction === 'in' ? '+' : '-'}
                   {formatMoney(item.amount)}
