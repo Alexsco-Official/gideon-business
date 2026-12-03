@@ -12,6 +12,8 @@ import {
   errorMessage,
 } from '../lib/api';
 import { supabase } from '../lib/supabase';
+import { useWorkspace } from '../lib/useWorkspace';
+import { invoiceReadRoles } from '../features/invoices/invoiceUtils';
 
 import type {
   Business,
@@ -64,6 +66,12 @@ const links = [
     icon: RecordsIcon,
   },
   {
+    to: '/invoices',
+    label: 'Invoices',
+    description: 'What customers owe you',
+    icon: InvoicesIcon,
+  },
+  {
     to: '/products',
     label: 'Products',
     description: 'Products & services',
@@ -107,6 +115,21 @@ const moreLinks = links.filter(
 );
 
 export function ProtectedLayout() {
+  // Invoices are shown only to roles that may read them. The database enforces it too.
+  const workspace = useWorkspace();
+  const showInvoices =
+    workspace.role !== null && invoiceReadRoles.includes(workspace.role);
+
+  const visibleLinks = links.filter(
+    (item) => item.to !== '/invoices' || showInvoices,
+  );
+  const visiblePrimary = primaryLinks.filter(
+    (item) => item.to !== '/invoices' || showInvoices,
+  );
+  const visibleMore = moreLinks.filter(
+    (item) => item.to !== '/invoices' || showInvoices,
+  );
+
   const {
     session,
     loading,
@@ -198,7 +221,7 @@ export function ProtectedLayout() {
     });
   }
 
-  const moreActive = moreLinks.some(
+  const moreActive = visibleMore.some(
     (item) =>
       location.pathname === item.to ||
       location.pathname.startsWith(item.to + '/'),
@@ -232,7 +255,7 @@ export function ProtectedLayout() {
           className="sidebar-nav"
           aria-label="Main navigation"
         >
-          {links.map((item) => {
+          {visibleLinks.map((item) => {
             const Icon = item.icon;
 
             return (
@@ -333,7 +356,7 @@ export function ProtectedLayout() {
         className="mobile-nav mobile-nav-v2"
         aria-label="Mobile navigation"
       >
-        {primaryLinks.map((item) => {
+        {visiblePrimary.map((item) => {
           const Icon = item.icon;
 
           return (
@@ -386,7 +409,7 @@ export function ProtectedLayout() {
             role="dialog"
             aria-label="More menu"
           >
-            {moreLinks.map((item) => {
+            {visibleMore.map((item) => {
               const Icon = item.icon;
 
               return (
@@ -500,6 +523,34 @@ function LeadsIcon({
 
       <path
         d="M16 8h5M18.5 5.5v5"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function InvoicesIcon({
+  size = 19,
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 3.5h12a1 1 0 0 1 1 1V21l-3-1.8-3 1.8-3-1.8L7 21V4.5a1 1 0 0 1-1-1Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+
+      <path
+        d="M9.5 8.5h5M9.5 12h5"
         stroke="currentColor"
         strokeWidth="1.7"
         strokeLinecap="round"
