@@ -586,3 +586,9 @@
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* A reversed payment stays in the list but no longer counts */
+.records-amount.reversed {
+  color: var(--faint);
+  text-decoration: line-through;
+}
