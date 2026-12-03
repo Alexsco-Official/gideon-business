@@ -281,6 +281,27 @@ export function LeadsSkeleton() {
   );
 }
 
+export function InvoicesSkeleton() {
+  return (
+    <LoadingRegion label="Loading invoices">
+      <HeaderSkeleton />
+      <StatCardsSkeleton count={3} />
+      <ToolbarSkeleton />
+      <ListRowsSkeleton rows={6} />
+    </LoadingRegion>
+  );
+}
+
+export function InvoiceDetailSkeleton() {
+  return (
+    <LoadingRegion label="Loading invoice">
+      <HeaderSkeleton />
+      <Bone width="100%" height={120} radius={16} />
+      <ListRowsSkeleton rows={4} />
+    </LoadingRegion>
+  );
+}
+
 export function PartiesSkeleton({ label }: { label: string }) {
   return (
     <LoadingRegion label={`Loading ${label}`}>
@@ -339,6 +360,8 @@ export function SettingsSkeleton() {
 
 export function RouteSkeleton({ pathname }: { pathname: string }) {
   if (pathname.startsWith('/leads')) return <LeadsSkeleton />;
+  if (pathname.startsWith('/invoices/')) return <InvoiceDetailSkeleton />;
+  if (pathname.startsWith('/invoices')) return <InvoicesSkeleton />;
   if (pathname.startsWith('/customers')) {
     return <PartiesSkeleton label="customers" />;
   }
