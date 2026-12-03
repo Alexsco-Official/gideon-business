@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { getCurrentContext, errorMessage } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
+import type { ReceivablesSummary } from '../invoices/invoiceUtils';
 import { EmptyState, PageHeader } from '../../components/ui';
 import { DashboardSkeleton } from '../../components/skeletons';
 import type {
@@ -41,6 +42,7 @@ export function DashboardPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [counts, setCounts] = useState<Counts>(emptyCounts);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [owed, setOwed] = useState<ReceivablesSummary | null>(null);
   const [logs, setLogs] = useState<AgentLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -80,6 +82,7 @@ export function DashboardPage() {
           products,
           sales,
           activity,
+          receivables,
         ] = await Promise.all([
           supabase
             .from('leads')
@@ -107,6 +110,9 @@ export function DashboardPage() {
             .select('*')
             .order('created_at', { ascending: false })
             .limit(5),
+
+          // Optional. If it cannot load, the dashboard still shows everything else.
+          supabase.rpc('receivables_summary'),
         ]);
 
         for (const result of [
@@ -130,6 +136,10 @@ export function DashboardPage() {
         });
 
         setSummary(monthSummary.data as Summary);
+
+        if (!receivables.error && receivables.data) {
+          setOwed(receivables.data as ReceivablesSummary);
+        }
         setLogs((activity.data ?? []) as AgentLog[]);
       } catch (e) {
         if (mounted) {
@@ -196,7 +206,9 @@ export function DashboardPage() {
         </div>
       )}
 
-      <section className="stat-grid dashboard-stats">
+      <section
+        className={`stat-grid dashboard-stats ${owed?.can_see ? 'four' : ''}`}
+      >
         <Stat
           label="Sales"
           value={
@@ -228,6 +240,20 @@ export function DashboardPage() {
           href="/records"
           icon={<ReceiptIcon />}
         />
+
+        {owed?.can_see && (
+          <Stat
+            label="Owed to you"
+            value={formatMoney(Number(owed.outstanding ?? 0))}
+            description={
+              Number(owed.overdue_count ?? 0) > 0
+                ? `${formatMoney(Number(owed.overdue ?? 0))} overdue`
+                : `${Number(owed.open_count ?? 0)} open invoice${Number(owed.open_count ?? 0) === 1 ? '' : 's'}`
+            }
+            href="/invoices"
+            icon={<ReceiptIcon />}
+          />
+        )}
 
         <Stat
           label="Leads"
