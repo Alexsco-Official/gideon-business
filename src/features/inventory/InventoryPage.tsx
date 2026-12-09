@@ -7,6 +7,7 @@ import {
 
 import { errorMessage, getCurrentContext } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
+import { useConfirm } from '../../components/useConfirm';
 
 import './inventory.css';
 import {
@@ -225,6 +226,7 @@ function MovementIcon({
 }
 
 export function InventoryPage() {
+  const { confirm, dialog } = useConfirm();
   const [businessId, setBusinessId] = useState('');
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -513,6 +515,29 @@ export function InventoryPage() {
 
     if (Number.isNaN(movementDate.getTime())) {
       setError('The movement date is invalid.');
+      return;
+    }
+
+    const increases = movementSign(form.movement_type) === 1;
+
+    const ok = await confirm({
+      title: 'Record this stock movement?',
+      lines: [
+        { label: 'Action', value: 'Record a stock movement' },
+        { label: 'Product', value: product.name },
+        { label: 'Type', value: movementLabel(form.movement_type) },
+        { label: 'Quantity', value: `${increases ? '+' : '-'}${quantity}` },
+        ...(unitCost > 0 ? [{ label: 'Unit cost', value: String(unitCost) }] : []),
+        { label: 'Date', value: form.movement_date },
+        ...(form.reference.trim() ? [{ label: 'Reference', value: form.reference.trim() }] : []),
+      ],
+      note: increases
+        ? `Stock goes up by ${quantity}. A wrong movement is corrected with another movement, not by editing.`
+        : `Stock goes down by ${quantity}. A wrong movement is corrected with another movement, not by editing.`,
+      confirmLabel: 'Record movement',
+    });
+
+    if (!ok) {
       return;
     }
 
@@ -1114,6 +1139,8 @@ export function InventoryPage() {
           </section>
         </div>
       )}
+
+      {dialog}
     </section>
   );
 }
