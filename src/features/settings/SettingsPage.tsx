@@ -9,6 +9,7 @@ import {
 } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
 import { PageHeader } from '../../components/ui'
+import { useConfirm } from '../../components/useConfirm'
 import { SettingsSkeleton } from '../../components/skeletons'
 import type { Business } from '../../types/database'
 
@@ -63,6 +64,7 @@ function SettingsIcon() {
 }
 
 export function SettingsPage() {
+  const { confirm, dialog } = useConfirm()
   const [business, setBusiness] =
     useState<Business | null>(null)
 
@@ -98,10 +100,6 @@ export function SettingsPage() {
 
     if (!business) return
 
-    setBusy(true)
-    setSaved(false)
-    setError('')
-
     const form = new FormData(e.currentTarget)
 
     const payload = {
@@ -119,6 +117,41 @@ export function SettingsPage() {
         String(form.get('email') || '') ||
         null,
     }
+
+    const shown = (value: string | null | undefined) => value || 'none'
+
+    const changed = (
+      [
+        ['Business name', business.name, payload.name],
+        ['Industry', business.industry, payload.industry],
+        ['Phone', business.phone, payload.phone],
+        ['Email', business.email, payload.email],
+        ['Description', business.description, payload.description],
+      ] as [string, string | null, string | null][]
+    )
+      .filter(([, before, after]) => (before ?? null) !== (after ?? null))
+      .map(([label, before, after]) => ({
+        label,
+        value: label === 'Description' ? 'Changed' : `${shown(before)} → ${shown(after)}`,
+      }))
+
+    if (changed.length === 0) {
+      setSaved(true)
+      return
+    }
+
+    const ok = await confirm({
+      title: 'Save these business settings?',
+      lines: [{ label: 'Action', value: 'Change your business details' }, ...changed],
+      note: 'These details appear on your invoices.',
+      confirmLabel: 'Save settings',
+    })
+
+    if (!ok) return
+
+    setBusy(true)
+    setSaved(false)
+    setError('')
 
     try {
       const { data, error } =
@@ -365,6 +398,8 @@ export function SettingsPage() {
           </section>
         </main>
       </div>
+
+      {dialog}
     </>
   )
 }
