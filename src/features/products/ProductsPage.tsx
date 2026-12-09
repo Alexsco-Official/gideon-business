@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import { supabase } from '../../lib/supabase';
+import { useConfirm } from '../../components/useConfirm';
 import {
   errorMessage,
   getCurrentContext,
@@ -52,6 +53,7 @@ const emptyForm: ProductForm = {
 };
 
 export function ProductsPage() {
+  const { confirm, dialog } = useConfirm();
   const [businessId, setBusinessId] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -239,6 +241,63 @@ export function ProductsPage() {
       return;
     }
 
+    const trackStock =
+      form.item_type === 'product' ? form.track_inventory : false;
+
+    const shownType = (type: string) =>
+      type === 'service' ? 'Service' : 'Product';
+
+    const changed: { label: string; value: string }[] = [];
+
+    if (editingProduct) {
+      const edit = (label: string, before: string, after: string) => {
+        if (before !== after) {
+          changed.push({ label, value: `${before || 'none'} → ${after || 'none'}` });
+        }
+      };
+
+      edit('Name', editingProduct.name, form.name.trim());
+      edit('Type', shownType(editingProduct.item_type), shownType(form.item_type));
+      edit('Selling price', formatMoney(Number(editingProduct.selling_price)), formatMoney(sellingPrice));
+      edit('Cost price', formatMoney(Number(editingProduct.cost_price)), formatMoney(costPrice));
+      edit('Track stock', editingProduct.track_inventory ? 'Yes' : 'No', trackStock ? 'Yes' : 'No');
+      edit('Unit', editingProduct.unit || '', form.unit.trim() || 'unit');
+      edit('SKU', editingProduct.sku || '', form.sku.trim());
+      edit('Description', editingProduct.description || '', form.description.trim());
+    }
+
+    // Nothing to save: just close
+    if (editingProduct && changed.length === 0) {
+      closeModal();
+      return;
+    }
+
+    const ok = await confirm({
+      title: editingProduct ? 'Save changes to this item?' : 'Add this item?',
+      lines: editingProduct
+        ? [
+            { label: 'Action', value: 'Change a product or service' },
+            { label: 'Item', value: editingProduct.name },
+            ...changed,
+          ]
+        : [
+            { label: 'Action', value: 'Add a product or service' },
+            { label: 'Name', value: form.name.trim() },
+            { label: 'Type', value: shownType(form.item_type) },
+            { label: 'Selling price', value: formatMoney(sellingPrice) },
+            { label: 'Cost price', value: formatMoney(costPrice) },
+            { label: 'Track stock', value: trackStock ? 'Yes' : 'No' },
+          ],
+      note: editingProduct
+        ? 'Past sales keep the price they were sold at.'
+        : undefined,
+      confirmLabel: editingProduct ? 'Save changes' : 'Add item',
+    });
+
+    if (!ok) {
+      return;
+    }
+
     setSaving(true);
     setError('');
 
@@ -293,6 +352,23 @@ export function ProductsPage() {
 
   async function toggleActive(product: Product) {
     setError('');
+
+    const ok = await confirm({
+      title: product.active ? 'Archive this item?' : 'Make this item active again?',
+      lines: [
+        { label: 'Action', value: product.active ? 'Archive a product or service' : 'Reactivate a product or service' },
+        { label: 'Item', value: product.name },
+        { label: 'Selling price', value: formatMoney(Number(product.selling_price)) },
+      ],
+      note: product.active
+        ? 'It stays on old records but is hidden when you pick an item to sell. You can activate it again.'
+        : 'It appears again when you pick an item to sell.',
+      confirmLabel: product.active ? 'Archive' : 'Activate',
+    });
+
+    if (!ok) {
+      return;
+    }
 
     try {
       const { error: updateError } =
@@ -822,6 +898,8 @@ export function ProductsPage() {
           </div>
         </div>
       )}
+
+      {dialog}
     </section>
   );
 }
