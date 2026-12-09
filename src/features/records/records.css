@@ -592,3 +592,19 @@
   color: var(--faint);
   text-decoration: line-through;
 }
+
+/* Void and Reverse, shown to owners and admins on each entry */
+.records-row-action {
+  align-self: center;
+  padding: 6px 10px;
+  border: 1px solid var(--danger-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.records-row-action:hover {
+  background: var(--danger-soft);
+}
