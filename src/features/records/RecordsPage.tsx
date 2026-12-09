@@ -2,7 +2,9 @@ import { FormEvent, useEffect, useMemo, useState, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
-import { useWorkspace } from '../../lib/useWorkspace';
+import { ReasonModal } from '../invoices/InvoiceModals';
+import { useConfirm } from '../../components/useConfirm';
+import { formatDay, todayIn, useInvoiceContext } from '../invoices/invoiceUtils';
 import './records.css';
 import {
   ListRowsSkeleton,
@@ -28,6 +30,7 @@ type Expense = {
   amount: number;
   expense_date: string;
   payment_status: string;
+  voided_at: string | null;
 };
 
 type Transaction = {
@@ -53,6 +56,9 @@ type TimelineItem = {
   direction: 'in' | 'out';
   meta?: string;
   reversed?: boolean;
+  // What an owner or admin may do with this entry: void it, or reverse it
+  action?: { kind: 'void_sale' | 'void_expense' | 'reverse_payment'; id: string };
+  invoiceNumber?: string;
 };
 
 type Period = 'month' | 'last-month' | 'year' | 'all';
@@ -251,7 +257,13 @@ export function RecordsPage() {
 
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
-  const today = new Date().toLocaleDateString('en-CA');
+  const workspace = useInvoiceContext();
+  const today = todayIn(workspace.timezone);
+  const canVoid = workspace.role === 'owner' || workspace.role === 'admin';
+  const [invoiceBySale, setInvoiceBySale] = useState<Record<string, string>>({});
+  const [voidItem, setVoidItem] = useState<TimelineItem | null>(null);
+  const voidTarget = voidItem?.action ?? null;
+  const { confirm, dialog } = useConfirm();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -264,8 +276,6 @@ export function RecordsPage() {
   const [pickedProduct, setPickedProduct] = useState<SaleProduct | null>(
     null,
   );
-
-  const workspace = useWorkspace();
   const canSellStock =
     workspace.role !== null && stockRoles.includes(workspace.role);
   const summaryRequest = useRef(0);
@@ -301,7 +311,7 @@ export function RecordsPage() {
     setError('');
 
     try {
-      const [salesResult, expensesResult, transactionsResult] =
+      const [salesResult, expensesResult, transactionsResult, invoicesResult] =
         await Promise.all([
           supabase
             .from('sales')
@@ -314,7 +324,7 @@ export function RecordsPage() {
           supabase
             .from('expenses')
             .select(
-              'id, category, description, amount, expense_date, payment_status',
+              'id, category, description, amount, expense_date, payment_status, voided_at',
             )
             .order('expense_date', { ascending: false })
             .limit(50),
@@ -326,7 +336,18 @@ export function RecordsPage() {
             )
             .order('transaction_date', { ascending: false })
             .limit(50),
+
+          // Which sales already have an invoice. Roles that cannot read invoices get nothing.
+          supabase.from('invoices').select('sale_id, invoice_number'),
         ]);
+
+      setInvoiceBySale(
+        Object.fromEntries(
+          ((invoicesResult.data ?? []) as { sale_id: string; invoice_number: string }[]).map(
+            (row) => [row.sale_id, row.invoice_number],
+          ),
+        ),
+      );
 
       if (salesResult.error) throw salesResult.error;
       if (expensesResult.error) throw expensesResult.error;
@@ -396,7 +417,17 @@ export function RecordsPage() {
       amount: Number(sale.total),
       date: sale.sale_date,
       direction: 'in',
-      meta: sale.status,
+      meta: invoiceBySale[sale.id]
+        ? `${sale.status} · ${invoiceBySale[sale.id]}`
+        : sale.status,
+      reversed: sale.status === 'cancelled',
+      invoiceNumber: invoiceBySale[sale.id],
+      action:
+        canVoid &&
+        !invoiceBySale[sale.id] &&
+        (sale.status === 'completed' || sale.status === 'confirmed')
+          ? { kind: 'void_sale', id: sale.id }
+          : undefined,
     }));
 
     const expenseItems: TimelineItem[] = expenses.map((expense) => ({
@@ -407,7 +438,14 @@ export function RecordsPage() {
       amount: Number(expense.amount),
       date: expense.expense_date,
       direction: 'out',
-      meta: expense.payment_status,
+      meta: expense.voided_at
+        ? `Voided · ${expense.payment_status}`
+        : expense.payment_status,
+      reversed: Boolean(expense.voided_at),
+      action:
+        canVoid && !expense.voided_at
+          ? { kind: 'void_expense', id: expense.id }
+          : undefined,
     }));
 
     const paymentItems: TimelineItem[] = transactions.map((transaction) => ({
@@ -425,13 +463,17 @@ export function RecordsPage() {
         ? `Reversed${transaction.payment_method ? ` · ${transaction.payment_method}` : ''}`
         : transaction.payment_method || transaction.transaction_type,
       reversed: Boolean(transaction.reversed_at),
+      action:
+        canVoid && !transaction.reversed_at && !transaction.invoice_id
+          ? { kind: 'reverse_payment', id: transaction.id }
+          : undefined,
     }));
 
     return [...saleItems, ...expenseItems, ...paymentItems].sort(
       (a, b) =>
         new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
-  }, [sales, expenses, transactions]);
+  }, [sales, expenses, transactions, invoiceBySale, canVoid]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -489,23 +531,6 @@ export function RecordsPage() {
         ? new Date(dateValue).toISOString()
         : new Date().toISOString();
 
-      const { data: userData, error: userError } =
-        await supabase.auth.getUser();
-
-      if (userError) throw userError;
-
-      if (!userData.user) {
-        throw new Error('Session expired. Please sign in again.');
-      }
-
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('business_id')
-        .eq('id', userData.user.id)
-        .single();
-
-      if (profileError) throw profileError;
-
       if (kind === 'sale') {
         const customerName =
           String(form.get('customer_name') || '').trim() || null;
@@ -533,6 +558,30 @@ export function RecordsPage() {
         if (!Number.isFinite(unitPrice) || unitPrice < 0) {
           throw new Error('Enter a valid selling price.');
         }
+
+        const picked = products.find((item) => item.id === productId);
+        const buyer =
+          customers.find((c) => c.id === customerId)?.name ||
+          customerName ||
+          'Not stated';
+
+        const okSale = await confirm({
+          title: 'Record this sale?',
+          lines: [
+            { label: 'Action', value: 'Record a sale' },
+            { label: 'Customer', value: buyer },
+            { label: 'Item', value: `${description} · ${quantity} × ${formatMoney(unitPrice)}` },
+            { label: 'Total', value: formatMoney(quantity * unitPrice) },
+            { label: 'Date', value: formatDay(dateValue || today) },
+          ],
+          note:
+            picked && picked.track_inventory && picked.item_type === 'product'
+              ? `Stock goes down by ${quantity}. The sale can be voided later, but not edited.`
+              : 'The sale can be voided later, but not edited.',
+          confirmLabel: 'Record sale',
+        });
+
+        if (!okSale) return;
 
         // The database works out the totals and saves the sale and its
         // items together, so a failure never leaves a half-saved sale.
@@ -573,19 +622,38 @@ export function RecordsPage() {
           );
         }
 
-        const { error } = await supabase.from('expenses').insert({
-          business_id: profile.business_id,
-          category: String(form.get('category') || 'general'),
-          description,
-          amount,
-          expense_date: date,
-          payment_status: String(
-            form.get('payment_status') || 'paid',
-          ),
-          payment_method:
+        const statusText: Record<string, string> = {
+          paid: 'Paid',
+          unpaid: 'Not paid yet',
+          partially_paid: 'Part paid',
+        };
+
+        const okExpense = await confirm({
+          title: 'Record this expense?',
+          lines: [
+            { label: 'Action', value: 'Record an expense' },
+            { label: 'What for', value: description },
+            { label: 'Category', value: String(form.get('category') || 'general') },
+            { label: 'Amount', value: formatMoney(amount) },
+            { label: 'Date', value: formatDay(dateValue || today) },
+            { label: 'Status', value: statusText[String(form.get('payment_status') || 'paid')] ?? 'Paid' },
+          ],
+          note: 'It counts in your expense totals. It can be voided later, but not edited.',
+          confirmLabel: 'Record expense',
+        });
+
+        if (!okExpense) return;
+
+        // The database checks the role, the amount, the date and the category
+        const { error } = await supabase.rpc('record_expense', {
+          p_description: description,
+          p_amount: amount,
+          p_category: String(form.get('category') || 'general'),
+          p_expense_date: dateValue || null,
+          p_payment_status: String(form.get('payment_status') || 'paid'),
+          p_payment_method:
             String(form.get('payment_method') || '').trim() || null,
-          notes:
-            String(form.get('notes') || '').trim() || null,
+          p_notes: String(form.get('notes') || '').trim() || null,
         });
 
         if (error) throw error;
@@ -600,26 +668,37 @@ export function RecordsPage() {
           );
         }
 
-        const { error } = await supabase
-          .from('transactions')
-          .insert({
-            business_id: profile.business_id,
-            transaction_type: String(
-              form.get('transaction_type') || 'income',
-            ),
-            amount,
-            transaction_date: date,
-            category: String(
-              form.get('category') || 'general',
-            ),
-            payment_method:
-              String(form.get('payment_method') || '').trim() ||
-              null,
-            reference:
-              String(form.get('reference') || '').trim() || null,
-            notes:
-              String(form.get('notes') || '').trim() || null,
-          });
+        const incoming = String(form.get('transaction_type') || 'income') === 'income';
+        const methodText = String(form.get('payment_method') || '').trim();
+        const referenceText = String(form.get('reference') || '').trim();
+
+        const okPayment = await confirm({
+          title: incoming ? 'Record money received?' : 'Record money paid out?',
+          lines: [
+            { label: 'Action', value: incoming ? 'Record money received' : 'Record money paid out' },
+            { label: 'Amount', value: formatMoney(amount) },
+            { label: 'Date', value: formatDay(dateValue || today) },
+            { label: 'Category', value: String(form.get('category') || 'general') },
+            ...(methodText ? [{ label: 'How paid', value: methodText }] : []),
+            ...(referenceText ? [{ label: 'Reference', value: referenceText }] : []),
+          ],
+          note: 'It counts in your payment totals. It can be reversed later, but not edited.',
+          confirmLabel: incoming ? 'Record money received' : 'Record payment',
+        });
+
+        if (!okPayment) return;
+
+        const { error } = await supabase.rpc('record_payment', {
+          p_type: String(form.get('transaction_type') || 'income'),
+          p_amount: amount,
+          p_payment_date: dateValue || null,
+          p_category: String(form.get('category') || 'general'),
+          p_method:
+            String(form.get('payment_method') || '').trim() || null,
+          p_reference:
+            String(form.get('reference') || '').trim() || null,
+          p_notes: String(form.get('notes') || '').trim() || null,
+        });
 
         if (error) throw error;
       }
@@ -843,11 +922,79 @@ export function RecordsPage() {
                   {item.direction === 'in' ? '+' : '-'}
                   {formatMoney(item.amount)}
                 </strong>
+
+                {item.action && (
+                  <button
+                    type="button"
+                    className="records-row-action"
+                    onClick={() => setVoidItem(item)}
+                  >
+                    {item.action.kind === 'reverse_payment' ? 'Reverse' : 'Void'}
+                  </button>
+                )}
               </article>
             ))}
           </div>
         )}
       </section>
+
+      {dialog}
+
+      {voidTarget && (
+        <ReasonModal
+          title={
+            voidTarget.kind === 'void_sale'
+              ? 'Void sale'
+              : voidTarget.kind === 'void_expense'
+                ? 'Void expense'
+                : 'Reverse payment'
+          }
+          text={
+            voidTarget.kind === 'void_sale'
+              ? 'The sale stays on record, marked cancelled. Any stock goes back.'
+              : voidTarget.kind === 'void_expense'
+                ? 'The expense stays on record, marked void, and no longer counts in your totals.'
+                : 'The payment stays on record, marked reversed, and no longer counts in your totals.'
+          }
+          confirmLabel={
+            voidTarget.kind === 'reverse_payment' ? 'Reverse payment' : 'Void'
+          }
+          danger
+          summary={[
+            {
+              label: 'Action',
+              value:
+                voidTarget.kind === 'void_sale'
+                  ? 'Void a sale'
+                  : voidTarget.kind === 'void_expense'
+                    ? 'Void an expense'
+                    : 'Reverse a payment',
+            },
+            { label: 'Record', value: voidItem?.title ?? '' },
+            { label: 'Amount', value: formatMoney(voidItem?.amount ?? 0) },
+            { label: 'Date', value: voidItem ? formatDay(voidItem.date.slice(0, 10)) : '' },
+          ]}
+          consequence={
+            voidTarget.kind === 'void_sale'
+              ? 'The sale stays on record, marked cancelled, and no longer counts in your sales. Any stock goes back.'
+              : voidTarget.kind === 'void_expense'
+                ? 'The expense stays on record, marked void, and no longer counts in your expense totals.'
+                : 'The payment stays on record, marked reversed, and no longer counts in your payment totals.'
+          }
+          run={(reason) =>
+            voidTarget.kind === 'void_sale'
+              ? supabase.rpc('void_sale', { p_sale_id: voidTarget.id, p_reason: reason })
+              : voidTarget.kind === 'void_expense'
+                ? supabase.rpc('void_expense', { p_expense_id: voidTarget.id, p_reason: reason })
+                : supabase.rpc('reverse_payment', { p_transaction_id: voidTarget.id, p_reason: reason })
+          }
+          onClose={() => setVoidItem(null)}
+          onDone={() => {
+            setVoidItem(null);
+            Promise.all([load(), loadSummary()]);
+          }}
+        />
+      )}
 
       {open && (
         <div
@@ -930,6 +1077,7 @@ export function RecordsPage() {
                       name="date"
                       type="date"
                       defaultValue={today}
+                      max={today}
                       required
                     />
                   </label>
@@ -1096,6 +1244,7 @@ export function RecordsPage() {
                     name="date"
                     type="date"
                     defaultValue={today}
+                    max={today}
                     required
                   />
                 </label>
@@ -1175,6 +1324,7 @@ export function RecordsPage() {
                       name="date"
                       type="date"
                       defaultValue={today}
+                      max={today}
                       required
                     />
                   </label>
