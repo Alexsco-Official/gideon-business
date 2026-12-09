@@ -502,6 +502,13 @@ export function InvoiceDetailPage() {
           text={`This puts ${money(Number(modal.payment.amount), invoice.currency)} back on the balance. The payment stays on record, marked as reversed.`}
           confirmLabel="Reverse payment"
           danger
+          summary={[
+            { label: 'Action', value: 'Reverse a payment' },
+            { label: 'Invoice', value: `${invoice.invoice_number} · ${invoice.customer_name}` },
+            { label: 'Payment', value: `${money(Number(modal.payment.amount), invoice.currency)} on ${formatMoment(modal.payment.transaction_date, tz)}` },
+            { label: 'Balance after', value: money(balance + Number(modal.payment.amount), invoice.currency) },
+          ]}
+          consequence="The payment stays on record, marked reversed, and no longer counts as money received. The balance goes back up."
           run={(reason) =>
             supabase.rpc('reverse_invoice_payment', {
               p_transaction_id: modal.payment.id,
@@ -519,6 +526,12 @@ export function InvoiceDetailPage() {
           text="The invoice and its number stay on record, marked as void. The sale is cancelled and any stock goes back."
           confirmLabel="Void invoice"
           danger
+          summary={[
+            { label: 'Action', value: 'Void an invoice' },
+            { label: 'Invoice', value: `${invoice.invoice_number} · ${invoice.customer_name}` },
+            { label: 'Amount', value: money(total, invoice.currency) },
+          ]}
+          consequence="The invoice and its number stay on record, marked void. The sale is cancelled, any stock goes back, and it no longer counts as owed."
           run={(reason) =>
             supabase.rpc('void_invoice', {
               p_invoice_id: invoice.id,
