@@ -15,6 +15,7 @@ import {
   customerChangeRoles,
   formatDay,
   formatMoment,
+  invoiceFileTitle,
   invoiceReadRoles,
   invoiceWriteRoles,
   money,
@@ -168,6 +169,26 @@ export function InvoiceDetailPage() {
       alive = false;
     };
   }, [id, context.loading, canRead]);
+
+  // While an invoice is open, the page title is what the browser suggests as the PDF name
+  const fileTitle = bundle?.invoice
+    ? invoiceFileTitle(
+        context.name,
+        bundle.invoice.invoice_number,
+        bundle.invoice.customer_name,
+      )
+    : '';
+
+  useEffect(() => {
+    if (!fileTitle) return;
+
+    const previous = document.title;
+    document.title = fileTitle;
+
+    return () => {
+      document.title = previous;
+    };
+  }, [fileTitle]);
 
   function reload() {
     setModal(null);
