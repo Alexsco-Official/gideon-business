@@ -3,7 +3,9 @@ import { FormEvent, ReactNode, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
 
-import { type Invoice, money } from './invoiceUtils';
+import { useConfirm, type SummaryLine } from '../../components/useConfirm';
+
+import { type Invoice, formatDay, money } from './invoiceUtils';
 
 function Shell({
   title,
@@ -83,6 +85,7 @@ export function PaymentModal({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -102,6 +105,28 @@ export function PaymentModal({
       );
       return;
     }
+
+    const left = Math.max(0, balance - value);
+
+    const ok = await confirm({
+      title: 'Record this payment?',
+      lines: [
+        { label: 'Action', value: 'Record a payment' },
+        { label: 'Invoice', value: `${invoice.invoice_number} · ${invoice.customer_name}` },
+        { label: 'Amount', value: money(value, invoice.currency) },
+        { label: 'Date', value: formatDay(date) },
+        { label: 'How paid', value: method || 'Not stated' },
+        ...(reference.trim() ? [{ label: 'Reference', value: reference.trim() }] : []),
+        { label: 'Balance after', value: money(left, invoice.currency) },
+      ],
+      note:
+        left === 0
+          ? 'This clears the invoice. It will be marked paid.'
+          : 'The invoice stays open for the rest of the balance.',
+      confirmLabel: 'Confirm payment',
+    });
+
+    if (!ok) return;
 
     setBusy(true);
     setError('');
@@ -129,6 +154,7 @@ export function PaymentModal({
   }
 
   return (
+    <>
     <Shell
       title="Record payment"
       text={`Balance still owed: ${money(balance, invoice.currency)}. Part payments are fine.`}
@@ -211,6 +237,8 @@ export function PaymentModal({
         </button>
       </div>
     </Shell>
+    {dialog}
+    </>
   );
 }
 
@@ -221,6 +249,8 @@ export function ReasonModal({
   text,
   confirmLabel,
   danger,
+  summary,
+  consequence,
   run,
   onClose,
   onDone,
@@ -229,6 +259,10 @@ export function ReasonModal({
   text: string;
   confirmLabel: string;
   danger?: boolean;
+  // What the person is about to act on: the record, the amount and the action
+  summary: SummaryLine[];
+  // What will happen as a result
+  consequence?: string;
   run: (reason: string) => PromiseLike<{ error: unknown }>;
   onClose: () => void;
   onDone: () => void;
@@ -236,6 +270,7 @@ export function ReasonModal({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -248,6 +283,16 @@ export function ReasonModal({
       setError('Give a reason of at least 3 characters.');
       return;
     }
+
+    const ok = await confirm({
+      title: `${title}?`,
+      lines: [...summary, { label: 'Reason', value: clean }],
+      note: consequence,
+      confirmLabel,
+      danger,
+    });
+
+    if (!ok) return;
 
     setBusy(true);
     setError('');
@@ -265,6 +310,7 @@ export function ReasonModal({
   }
 
   return (
+    <>
     <Shell
       title={title}
       text={text}
@@ -303,6 +349,8 @@ export function ReasonModal({
         </button>
       </div>
     </Shell>
+    {dialog}
+    </>
   );
 }
 
@@ -328,6 +376,7 @@ export function CorrectModal({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -367,6 +416,39 @@ export function CorrectModal({
       return;
     }
 
+    const shown = (value: string | null | undefined) => value || 'none';
+    const customerNameOf = (id: string | null | undefined) =>
+      customers.find((c) => c.id === id)?.name ?? 'none';
+
+    const lines: SummaryLine[] = [
+      { label: 'Action', value: 'Correct invoice details' },
+      { label: 'Invoice', value: `${invoice.invoice_number} · ${invoice.customer_name}` },
+    ];
+
+    if ('customer_id' in changes) {
+      lines.push({ label: 'Customer link', value: `${customerNameOf(invoice.customer_id)} → ${customerNameOf(changes.customer_id)}` });
+    }
+    if ('customer_name' in changes) {
+      lines.push({ label: 'Customer name', value: `${shown(invoice.customer_name)} → ${shown(changes.customer_name)}` });
+    }
+    if ('due_date' in changes) {
+      lines.push({ label: 'Due date', value: `${invoice.due_date ? formatDay(invoice.due_date) : 'none'} → ${changes.due_date ? formatDay(changes.due_date) : 'none'}` });
+    }
+    if ('notes' in changes) {
+      lines.push({ label: 'Notes', value: 'Changed' });
+    }
+
+    lines.push({ label: 'Reason', value: reason.trim() });
+
+    const ok = await confirm({
+      title: 'Save this correction?',
+      lines,
+      note: 'Amounts, the number and the invoice date cannot change. The correction is kept in the invoice history.',
+      confirmLabel: 'Save correction',
+    });
+
+    if (!ok) return;
+
     setBusy(true);
     setError('');
 
@@ -390,6 +472,7 @@ export function CorrectModal({
   }
 
   return (
+    <>
     <Shell
       title="Correct details"
       text="You can fix the customer, due date and notes. Amounts, number and invoice date cannot change. Void the invoice and create a new one for that."
@@ -474,5 +557,7 @@ export function CorrectModal({
         </button>
       </div>
     </Shell>
+    {dialog}
+    </>
   );
 }
