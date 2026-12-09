@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
 import { useWorkspace } from '../../lib/useWorkspace';
+import { useConfirm } from '../../components/useConfirm';
 import { EmptyState, PageHeader } from '../../components/ui';
 import {
   Bone,
@@ -258,6 +259,7 @@ export function LeadsPage() {
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
   const workspace = useWorkspace();
+  const { confirm, dialog } = useConfirm();
   const canConvert =
     workspace.role !== null && convertRoles.includes(workspace.role);
 
@@ -284,6 +286,19 @@ export function LeadsPage() {
   }
 
   async function convert(lead: Lead) {
+    const ok = await confirm({
+      title: 'Convert this lead to a customer?',
+      lines: [
+        { label: 'Action', value: 'Convert a lead to a customer' },
+        { label: 'Lead', value: lead.name || lead.phone || lead.email || 'Unnamed lead' },
+        ...(lead.phone ? [{ label: 'Phone', value: lead.phone }] : []),
+      ],
+      note: 'A customer record is created from this lead, and the lead is marked converted.',
+      confirmLabel: 'Convert',
+    });
+
+    if (!ok) return;
+
     setConvertingId(lead.id);
     setError('');
 
@@ -312,9 +327,6 @@ export function LeadsPage() {
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    setBusy(true);
-    setError('');
-
     const form = new FormData(e.currentTarget);
 
     const payload = {
@@ -324,6 +336,52 @@ export function LeadsPage() {
       status: String(form.get('status') || 'new'),
       notes: String(form.get('notes') || '') || null,
     };
+
+    const shown = (value: string | null | undefined) => value || 'none';
+
+    const lines = editing
+      ? [
+          { label: 'Action', value: 'Change a lead' },
+          { label: 'Lead', value: editing.name || 'Unnamed lead' },
+          ...(
+            [
+              ['Name', editing.name, payload.name],
+              ['Phone', editing.phone, payload.phone],
+              ['Email', editing.email, payload.email],
+              ['Status', editing.status, payload.status],
+              ['Notes', editing.notes, payload.notes],
+            ] as [string, string | null, string | null][]
+          )
+            .filter(([, before, after]) => (before ?? null) !== (after ?? null))
+            .map(([label, before, after]) => ({
+              label,
+              value: label === 'Notes' ? 'Changed' : `${shown(before)} → ${shown(after)}`,
+            })),
+        ]
+      : [
+          { label: 'Action', value: 'Add a new lead' },
+          { label: 'Name', value: payload.name || 'Unnamed lead' },
+          { label: 'Status', value: payload.status },
+          ...(payload.phone ? [{ label: 'Phone', value: payload.phone }] : []),
+        ];
+
+    // Nothing to save: just close
+    if (editing && lines.length <= 2) {
+      setOpen(false);
+      setEditing(null);
+      return;
+    }
+
+    const ok = await confirm({
+      title: editing ? 'Save changes to this lead?' : 'Add this lead?',
+      lines,
+      confirmLabel: editing ? 'Save changes' : 'Add lead',
+    });
+
+    if (!ok) return;
+
+    setBusy(true);
+    setError('');
 
     try {
       if (editing) {
@@ -684,6 +742,8 @@ export function LeadsPage() {
           </form>
         </div>
       )}
+
+      {dialog}
     </>
   );
 }
