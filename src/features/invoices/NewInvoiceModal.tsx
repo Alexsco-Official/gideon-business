@@ -2,10 +2,12 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
+import { useConfirm } from '../../components/useConfirm';
 
 import {
   type InvoiceContext,
   addDays,
+  formatDay,
   money,
   stockSellRoles,
   todayIn,
@@ -60,6 +62,7 @@ export function NewInvoiceModal({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   const canSellStock =
     context.role !== null && stockSellRoles.includes(context.role);
@@ -197,6 +200,41 @@ export function NewInvoiceModal({
       setError('The due date cannot be before the invoice date.');
       return;
     }
+
+    const who =
+      customers.find((c) => c.id === customerId)?.name ||
+      customerName.trim();
+
+    const tracked = lines.some((line) =>
+      products.some(
+        (p) =>
+          p.id === line.productId &&
+          p.track_inventory &&
+          p.item_type === 'product',
+      ),
+    );
+
+    const ok = await confirm({
+      title: 'Create this invoice?',
+      lines: [
+        { label: 'Action', value: 'Create a new invoice' },
+        { label: 'Customer', value: who },
+        { label: 'Invoice date', value: formatDay(issueDate) },
+        { label: 'Due date', value: dueDate ? formatDay(dueDate) : 'No due date' },
+        ...items.map((item, index) => ({
+          label: `Item ${index + 1}`,
+          value: `${item.description} · ${item.quantity} × ${money(item.unit_price, context.currency)}`,
+        })),
+        ...(totals.off > 0 ? [{ label: 'Discount', value: `-${money(totals.off, context.currency)}` }] : []),
+        { label: 'Total', value: money(totals.total, context.currency) },
+      ],
+      note: tracked
+        ? 'It is saved as a sale and numbered for you. Stock goes down for the tracked items. The amounts cannot be changed afterwards.'
+        : 'It is saved as a sale and numbered for you. The amounts cannot be changed afterwards.',
+      confirmLabel: 'Create invoice',
+    });
+
+    if (!ok) return;
 
     setBusy(true);
     setError('');
@@ -498,6 +536,8 @@ export function NewInvoiceModal({
           </button>
         </div>
       </form>
+
+      {dialog}
     </div>
   );
 }
