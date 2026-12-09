@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { errorMessage } from '../../lib/api';
 import { useWorkspace } from '../../lib/useWorkspace';
+import { useConfirm } from '../../components/useConfirm';
 import { EmptyState, PageHeader } from '../../components/ui';
 import {
   Bone,
@@ -94,7 +95,7 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
   const [phoneDraft, setPhoneDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   const canWrite =
     workspace.role !== null &&
@@ -187,7 +188,6 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
     setEditing(null);
     setPhoneDraft('');
     setFormError('');
-    setConfirmDelete(false);
     setOpen(true);
   }
 
@@ -195,7 +195,6 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
     setEditing(party);
     setPhoneDraft(party.phone ?? '');
     setFormError('');
-    setConfirmDelete(false);
     setOpen(true);
   }
 
@@ -227,6 +226,51 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
       address: text('address'),
       notes: text('notes'),
     };
+
+    const shown = (value: string | null | undefined) => value || 'none';
+
+    const lines = editing
+      ? [
+          { label: 'Action', value: `Change a ${config.singular}` },
+          { label: 'Record', value: editing.name },
+          ...(
+            [
+              ['Name', editing.name, payload.name],
+              ['Phone', editing.phone, payload.phone],
+              ['Email', editing.email, payload.email],
+              ['Address', editing.address, payload.address],
+              ['Notes', editing.notes, payload.notes],
+            ] as [string, string | null, string | null][]
+          )
+            .filter(([, before, after]) => (before ?? null) !== (after ?? null))
+            .map(([label, before, after]) => ({
+              label,
+              value:
+                label === 'Notes'
+                  ? 'Changed'
+                  : `${shown(before)} → ${shown(after)}`,
+            })),
+        ]
+      : [
+          { label: 'Action', value: `Add a new ${config.singular}` },
+          { label: 'Name', value: payload.name },
+          ...(payload.phone ? [{ label: 'Phone', value: payload.phone }] : []),
+          ...(payload.email ? [{ label: 'Email', value: payload.email }] : []),
+        ];
+
+    // Nothing to save: just close
+    if (editing && lines.length <= 2) {
+      setOpen(false);
+      return;
+    }
+
+    const ok = await confirm({
+      title: editing ? `Save changes to this ${config.singular}?` : `Add this ${config.singular}?`,
+      lines,
+      confirmLabel: editing ? 'Save changes' : `Add ${config.singular}`,
+    });
+
+    if (!ok) return;
 
     setBusy(true);
     setFormError('');
@@ -262,6 +306,22 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
   async function toggleActive() {
     if (!editing || !canWrite) return;
 
+    const archiving = editing.is_active;
+
+    const ok = await confirm({
+      title: archiving ? `Archive this ${config.singular}?` : `Restore this ${config.singular}?`,
+      lines: [
+        { label: 'Action', value: archiving ? `Archive a ${config.singular}` : `Restore a ${config.singular}` },
+        { label: 'Record', value: editing.name },
+      ],
+      note: archiving
+        ? 'It stays on old records but is hidden when you pick one. You can restore it any time.'
+        : 'It will appear again when you pick one.',
+      confirmLabel: archiving ? 'Archive' : 'Restore',
+    });
+
+    if (!ok) return;
+
     setBusy(true);
     setFormError('');
 
@@ -284,6 +344,20 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
 
   async function remove() {
     if (!editing || !canDelete) return;
+
+    const ok = await confirm({
+      title: `Delete this ${config.singular} for good?`,
+      lines: [
+        { label: 'Action', value: `Delete a ${config.singular}` },
+        { label: 'Record', value: editing.name },
+        ...(editing.phone ? [{ label: 'Phone', value: editing.phone }] : []),
+      ],
+      note: `Past sales stay, but they lose the link to this ${config.singular}. Archive it instead if you may need it later. This cannot be undone.`,
+      confirmLabel: 'Delete for good',
+      danger: true,
+    });
+
+    if (!ok) return;
 
     setBusy(true);
     setFormError('');
@@ -621,16 +695,8 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
               </label>
             </fieldset>
 
-            {confirmDelete && (
-              <div className="party-warning" role="alert">
-                Delete {editing?.name} for good? Past sales stay, but they
-                lose the link to this {config.singular}. Archive instead if
-                you may need it later.
-              </div>
-            )}
-
             <div className="party-footer">
-              {editing && canWrite && !confirmDelete && (
+              {editing && canWrite && (
                 <button
                   type="button"
                   className="secondary"
@@ -641,67 +707,43 @@ export function PartiesPage({ kind }: { kind: PartyKind }) {
                 </button>
               )}
 
-              {editing && canDelete && !confirmDelete && (
+              {editing && canDelete && (
                 <button
                   type="button"
                   className="party-danger"
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={remove}
                   disabled={busy}
                 >
                   Delete
                 </button>
               )}
 
-              {confirmDelete && (
-                <>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setConfirmDelete(false)}
-                    disabled={busy}
-                  >
-                    Keep it
-                  </button>
-
-                  <button
-                    type="button"
-                    className="party-danger-solid"
-                    onClick={remove}
-                    disabled={busy}
-                  >
-                    {busy ? 'Deleting…' : 'Delete for good'}
-                  </button>
-                </>
-              )}
-
               <span className="party-footer-space" />
 
-              {!confirmDelete && (
-                <>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={closeModal}
-                    disabled={busy}
-                  >
-                    {canWrite ? 'Cancel' : 'Close'}
-                  </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={closeModal}
+                disabled={busy}
+              >
+                {canWrite ? 'Cancel' : 'Close'}
+              </button>
 
-                  {canWrite && (
-                    <button className="primary" disabled={busy}>
-                      {busy
-                        ? 'Saving…'
-                        : editing
-                          ? 'Save changes'
-                          : `Add ${config.singular}`}
-                    </button>
-                  )}
-                </>
+              {canWrite && (
+                <button className="primary" disabled={busy}>
+                  {busy
+                    ? 'Saving…'
+                    : editing
+                      ? 'Save changes'
+                      : `Add ${config.singular}`}
+                </button>
               )}
             </div>
           </form>
         </div>
       )}
+
+      {dialog}
     </>
   );
 }
