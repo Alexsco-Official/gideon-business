@@ -187,6 +187,30 @@ export function statusOf(
   return { label: 'Open', tone: 'open' };
 }
 
+// The browser names a saved PDF after the page title, so an open invoice gets a useful one.
+// Characters that file names cannot hold are removed.
+export function invoiceFileTitle(
+  businessName: string,
+  invoiceNumber: string,
+  customerName: string,
+): string {
+  const clean = (text: string) =>
+    text
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  return [
+    clean(businessName),
+    `Invoice ${clean(invoiceNumber)}`,
+    clean(customerName),
+  ]
+    .filter(Boolean)
+    .join(' - ')
+    .slice(0, 120)
+    .trim();
+}
+
 export type InvoiceContext = {
   loading: boolean;
   businessId: string | null;
