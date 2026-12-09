@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { supabase } from '../../lib/supabase'
 import { errorMessage } from '../../lib/api'
+import { useConfirm } from '../../components/useConfirm'
 import { EmptyState, PageHeader } from '../../components/ui'
 import {
   Bone,
@@ -227,6 +228,7 @@ function fileLabel(name: string) {
 }
 
 export function KnowledgePage() {
+  const { confirm: askConfirm, dialog } = useConfirm()
   const [items, setItems] = useState<KnowledgeItem[]>([])
   const [files, setFiles] = useState<StoredFile[]>([])
   const [editing, setEditing] = useState<KnowledgeItem | null>(null)
@@ -299,9 +301,6 @@ export function KnowledgePage() {
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
-    setBusy(true)
-    setError('')
-
     const form = new FormData(e.currentTarget)
 
     const payload = {
@@ -309,6 +308,43 @@ export function KnowledgePage() {
       content: String(form.get('content') || ''),
       category: String(form.get('category') || 'General'),
     }
+
+    const changes = editing
+      ? [
+          payload.title !== editing.title && 'Title',
+          payload.category !== editing.category && 'Category',
+          payload.content !== editing.content && 'Content',
+        ].filter(Boolean)
+      : []
+
+    // Nothing to save: just close
+    if (editing && changes.length === 0) {
+      setOpen(false)
+      setEditing(null)
+      return
+    }
+
+    const ok = await askConfirm({
+      title: editing ? 'Save changes to this knowledge item?' : 'Add this knowledge item?',
+      lines: editing
+        ? [
+            { label: 'Action', value: 'Change a knowledge item' },
+            { label: 'Item', value: editing.title },
+            { label: 'Changed', value: changes.join(', ') },
+          ]
+        : [
+            { label: 'Action', value: 'Add a knowledge item' },
+            { label: 'Title', value: payload.title },
+            { label: 'Category', value: payload.category },
+          ],
+      note: 'Ask Gideon uses active knowledge items to answer questions about your business.',
+      confirmLabel: editing ? 'Save changes' : 'Add knowledge',
+    })
+
+    if (!ok) return
+
+    setBusy(true)
+    setError('')
 
     try {
       if (editing) {
@@ -351,6 +387,22 @@ export function KnowledgePage() {
     event.target.value = ''
 
     if (!selected.length) return
+
+    const ok = await askConfirm({
+      title: selected.length === 1 ? 'Upload this file?' : `Upload these ${selected.length} files?`,
+      lines: [
+        { label: 'Action', value: 'Upload to your knowledge files' },
+        ...selected.slice(0, 5).map((file, index) => ({
+          label: `File ${index + 1}`,
+          value: `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`,
+        })),
+        ...(selected.length > 5 ? [{ label: 'And', value: `${selected.length - 5} more` }] : []),
+      ],
+      note: 'The files are stored privately for your business.',
+      confirmLabel: 'Upload',
+    })
+
+    if (!ok) return
 
     setUploading(true)
     setError('')
@@ -419,7 +471,18 @@ export function KnowledgePage() {
   }
 
   async function deleteFile(file: StoredFile) {
-    if (!confirm(`Delete “${cleanFileName(file.name)}”?`)) {
+    const ok = await askConfirm({
+      title: 'Delete this file?',
+      lines: [
+        { label: 'Action', value: 'Delete a knowledge file' },
+        { label: 'File', value: cleanFileName(file.name) },
+      ],
+      note: 'The file is removed for good. This cannot be undone.',
+      confirmLabel: 'Delete file',
+      danger: true,
+    })
+
+    if (!ok) {
       return
     }
 
@@ -439,6 +502,20 @@ export function KnowledgePage() {
   }
 
   async function toggle(item: KnowledgeItem) {
+    const ok = await askConfirm({
+      title: item.active ? 'Turn this item off?' : 'Turn this item on?',
+      lines: [
+        { label: 'Action', value: item.active ? 'Turn a knowledge item off' : 'Turn a knowledge item on' },
+        { label: 'Item', value: item.title },
+      ],
+      note: item.active
+        ? 'Ask Gideon will stop using it. You can turn it on again.'
+        : 'Ask Gideon will use it again.',
+      confirmLabel: item.active ? 'Turn off' : 'Turn on',
+    })
+
+    if (!ok) return
+
     const { error } = await supabase
       .from('knowledge_items')
       .update({ active: !item.active })
@@ -452,7 +529,18 @@ export function KnowledgePage() {
   }
 
   async function del(item: KnowledgeItem) {
-    if (!confirm(`Delete “${item.title}”?`)) return
+    const ok = await askConfirm({
+      title: 'Delete this knowledge item?',
+      lines: [
+        { label: 'Action', value: 'Delete a knowledge item' },
+        { label: 'Item', value: item.title },
+      ],
+      note: 'It is removed for good. This cannot be undone. Turn it off instead if you may need it again.',
+      confirmLabel: 'Delete item',
+      danger: true,
+    })
+
+    if (!ok) return
 
     const { error } = await supabase
       .from('knowledge_items')
@@ -964,6 +1052,8 @@ export function KnowledgePage() {
           </form>
         </div>
       )}
+
+      {dialog}
     </>
   )
 }
